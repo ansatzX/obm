@@ -1,4 +1,5 @@
 """One native parameter transaction per public calculation."""
+
 import ctypes as ct
 import os
 import re
@@ -48,6 +49,14 @@ def _lines(data, section=""):
             continue
         if path == "meta.name" and value == "OBM1":
             text = '"OBM1"'
+        elif path == "obm.active_selector":
+            if not isinstance(value, str) or value not in ("canonical", "mokit"):
+                raise ValueError("Expected canonical or mokit active_selector")
+            text = f'"{value}"'
+        elif path == "obm.ci_solver":
+            if not isinstance(value, str) or value not in ("auto", "dense", "davidson"):
+                raise ValueError("Invalid ci_solver")
+            text = f'"{value}"'
         elif isinstance(value, (tuple, list)):
             text = "[" + ", ".join(map(_number, value)) + "]"
         else:

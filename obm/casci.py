@@ -10,9 +10,29 @@ from .basis import P, arr, atomic, ints
 
 
 def solve(z, x, target=(), threshold=1e-5, previous=None):
+    if gx.lib.gx_pairing() or gx.lib.gx_ci_solver() == 2:
+        if len(target):
+            raise ValueError("this solver does not accept a target window")
+        from .model import run
+
+        b = run(z, x, rank=0)
+        b.d_nac_etf, b.d_nac_exact = b.etf, b.exact
+        return b
     a = gx.run(z, x, gradient=False)
     n = len(a["C"])
     o = round(sum(a["occ"])) // 2
+    from ._pairing import canonical
+
+    if canonical(a["eps"], o, 0) != (3, 3):
+        if len(target):
+            raise ValueError("expanded CASCI does not accept an explicit target")
+        from .model import run
+
+        b = run(z, x, rank=0, reference=a)
+        b.d_nac_etf, b.d_nac_exact = b.etf, b.exact
+        return b
+    if previous is not None and len(previous.ids) != 6:
+        previous = None
     q = SimpleNamespace(
         n=n,
         na=len(z),

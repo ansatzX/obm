@@ -24,6 +24,8 @@ typedef struct obm_model {
   Group g[512];
   int *flip, *off;
   double *diag, *f, *B, *W;
+  double *pair_density;
+  int precise_ritz;
 } Model;
 static int bits(int x) {
   int k = 0;
@@ -274,6 +276,11 @@ static inline double integral(Model *M, int i, int j, int k, int l,
     return 0;
   int a = (i / 2 * M->n + j / 2) * M->m, b = (k / 2 * M->n + l / 2) * M->m;
   double v = 0;
+  if (M->pair_density) {
+    size_t h = (size_t)(a/M->m)*M->n*M->n+b/M->m;
+    M->pair_density[h] += scale;
+    return 0;
+  }
   if (bar) {
     for (int u = 0; u < M->m; u++) {
       if (u < M->m) {
@@ -447,17 +454,25 @@ void obm_mr_keys(Model *M, Key *z) { memcpy(z, M->det, M->nd * sizeof(Key)); }
 void obm_mr_project(Model *M, double *x, double *y) { project(M, x, y); }
 extern void dsyevd_(char *, char *, int *, double *, int *, double *, double *,
                     int *, int *, int *, int *);
+/* The Hessian requests eigenvectors close to machine precision. A
+ * long CSF dot product can otherwise dominate the projected residual. */
+static double ritz_dot(Model *M, const double *x, const double *y) {
+  if (!M->precise_ritz) return dot(M->nd, x, y);
+  long double r=0;
+  for(int i=0;i<M->nd;i++) r+=(long double)x[i]*y[i];
+  return (double)r;
+}
 static int addvec(Model *M, int l, double *V, double *AV, double *t) {
   int n = M->nd;
   double *x = V + (size_t)n * l;
   project(M, x, t);
   for (int p = 0; p < 2; p++)
     for (int i = 0; i < l; i++) {
-      double *y = V + (size_t)i * n, s = dot(n, x, y);
+      double *y = V + (size_t)i * n, s = ritz_dot(M, x, y);
       for (int j = 0; j < n; j++)
         x[j] -= s * y[j];
     }
-  double norm = sqrt(dot(n, x, x));
+  double norm = sqrt(ritz_dot(M, x, x));
   if (norm < 1e-14)
     return 0;
   for (int i = 0; i < n; i++)
@@ -534,7 +549,7 @@ int obm_mr_solve(Model *M, int cap, int steps, double tol, double *E,
     for (int i = have; i < l; i++)
       for (int j = 0; j <= i; j++)
         h[i * cap + j] = h[j * cap + i] =
-            dot(n, V + (size_t)i * n, AV + (size_t)j * n);
+            ritz_dot(M, V + (size_t)i * n, AV + (size_t)j * n);
     have = l;
     for (int i = 0; i < l; i++)
       memcpy(u + i * l, h + i * cap, l * sizeof(double));
@@ -559,10 +574,10 @@ int obm_mr_solve(Model *M, int cap, int steps, double tol, double *E,
       }
       for (int i = 0; i < n; i++)
         y[i] -= w[k] * x[i];
-      stat[k] = sqrt(dot(n, y, y));
+      stat[k] = sqrt(ritz_dot(M, y, y));
       good += stat[k] < tol;
       spin(M, x, tmp);
-      stat[2 + k] = sqrt(dot(n, tmp, tmp));
+      stat[2 + k] = sqrt(ritz_dot(M, tmp, tmp));
     }
     stat[4] = it + 1;
     if (good == 2) {
@@ -605,3 +620,4 @@ end:
 #include "csf.h"
 #include "fast.h"
 #include "fastrev.h"
+#include "../hessian/cp.h"

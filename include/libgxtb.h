@@ -2,6 +2,8 @@
 #ifndef LIBGXTB_H
 #define LIBGXTB_H
 #include <stdint.h>
+int gx_pairing(void);
+int gx_ci_solver(void);
 // dims = [nsh,nao,nprim_tot]. Integers and offsets zero-based.
 int gx_size(int32_t n, const int32_t *z, int32_t *dims);
 // Bohr, Hartree, K. Closed shell. All outputs optional, row-major.
@@ -57,4 +59,13 @@ void gx_translation(double *);
  * Set mode=0 before requesting physical NACs. */
 void gx_guess(int n, const double *density);
 void gx_geometry_mode(int mode);
+/* Closed-shell fixed-density mixed derivatives. x, xa, xb [nat,3],
+ * density and its two tangents [m,m]. Output [4, 2*m*m+1] holds
+ * value, a, b, ab of S, F and energy (without entropy). Nullable
+ * tangent pointers denote zero. Optional kernel [m*(m+1)/2,m,m]
+ * maps a symmetric lower triangle (row order) to dF. */
+int gx_mixed(int nat,const int *z,int m,const double *x,const double *p,
+ const double *xa,const double *xb,const double *pa,const double *pb,
+ double *out,double *kernel);
+int gx_is_tight(void);
 #endif

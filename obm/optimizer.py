@@ -14,6 +14,8 @@ step.argtypes = [I, I, I, D, D] + [V] * 6
 
 
 def mrstep(z, x, previous=None):
+    if gx.lib.gx_pairing():
+        return run(z, x, fast=True)
     return run(z, x, fast=True, tol=1e-10, cap=44, previous=previous)
 
 
@@ -40,7 +42,9 @@ def minimize(z, x, method, base, seam=True, maxiter=160, previous=None):
         for it in range(maxiter):
             try:
                 gx.lib.gx_guess(0, V())
-                gx.lib.gx_geometry_mode(1)
+                gx.lib.gx_geometry_mode(
+                    int(not (gx.lib.gx_pairing() or gx.lib.gx_ci_solver() == 2))
+                )
                 try:
                     try:
                         a = method(z, x, previous=b)

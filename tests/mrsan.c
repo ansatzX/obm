@@ -10,7 +10,12 @@ int main(void) {
   assert(!obm_param_load("params/obm1.toml") && obm_param_is_default());
   assert(!obm_param_load("tests/perturbed.toml") && !obm_param_is_default());
   assert(obm_param_text("[obm]\netemp = nan") && !obm_param_is_default());
+  assert(!obm_param_text("[obm]\nci_solver='dense'"));
+  assert(gx_ci_solver() == 1);
+  assert(obm_param_text("[obm]\nci_solver='auto'\nci_solver='davidson'"));
   obm_param_reset();
+  assert(!gx_ci_solver());
+
   int a, n, o;
   readarr(&a, 1);
   readarr(&n, 1);
@@ -36,6 +41,24 @@ int main(void) {
   for (int it = 0; it < 2; it++) {
     assert(!gx_run(a, z, x, 0, 4000, 0, NULL, NULL, NULL, NULL, NULL, NULL, q,
                    cn, S, D, Q, H, &E, C, e, occ, NULL, grad));
+    {
+      double density[l], tangent[3 * a], jet[4 * (2 * l + 1)];
+      for (int i = 0; i < 3 * a; i++)
+        tangent[i] = (i == it);
+      for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) {
+          double value = 0;
+          for (int k = 0; k < n; k++)
+            value += C[i * n + k] * occ[k] * C[j * n + k];
+          density[i * n + j] = value;
+        }
+      double *K = calloc((size_t)n * (n + 1) / 2 * l, sizeof(double));
+      assert(K && !gx_mixed(a, z, n, x, density, tangent, tangent, NULL, NULL,
+                            jet, K));
+      for (int i = 0; i < l; i++)
+        assert(fabs(jet[i] - S[i]) < 1e-12);
+      free(K);
+    }
     assert(!obm_forward(ctx, work, n, a, f, x, g, S, C, e, occ, o, E, V, 0,
                          NULL, 0, .55, 1, ids, U, h, roots, ci, dm));
     assert(!obm_adjoint(work, n, a, f, x, C, e, o, V, .55, U, ci, dm, bs, bc,

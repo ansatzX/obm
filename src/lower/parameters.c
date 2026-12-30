@@ -38,6 +38,8 @@ int gx_param_is_default(void) {
   return !memcmp(&defaults, gx_current, sizeof defaults);
 }
 double gx_param_ax(void) { return gx_current->obm_ax; }
+int gx_ci_solver(void) { return gx_current->obm_ci_solver; }
+int gx_pairing(void) { return gx_current->obm_selector; }
 int gx_param_get(int z, double *out) {
   if (!out || z < 1 || z > 103)
     return -1;
@@ -138,6 +140,7 @@ static int assign(Parameters *dst, const Field *f, char *s, locale_t locale) {
   return *s ? -1 : 0;
 }
 static int parse(Parameters *dst, char *buf, locale_t locale) {
+  int selector_seen = 0, solver_seen = 0;
   unsigned char seen[COUNT(fields)] = {0}, groups[COUNT(sections)] = {0},
                 meta[3] = {0};
   int line = 0;
@@ -190,6 +193,30 @@ static int parse(Parameters *dst, char *buf, locale_t locale) {
     if (strchr(key, '.') ||
         snprintf(full, sizeof full, "%s.%s", group, key) >= (int)sizeof full)
       return fail(line, "invalid key", key);
+    if (!strcmp(full, "obm.active_selector")) {
+      if (selector_seen++)
+        return fail(line, "duplicate key", full);
+      if (!strcmp(val, "\"mokit\"") || !strcmp(val, "'mokit'"))
+        dst->obm_selector = 1;
+      else if (!strcmp(val, "\"canonical\"") || !strcmp(val, "'canonical'"))
+        dst->obm_selector = 0;
+      else
+        return fail(line, "expected canonical or mokit", full);
+      continue;
+    }
+    if (!strcmp(full, "obm.ci_solver")) {
+      if (solver_seen++)
+        return fail(line, "duplicate key", full);
+      if (!strcmp(val, "\"auto\"") || !strcmp(val, "'auto'"))
+        dst->obm_ci_solver = 0;
+      else if (!strcmp(val, "\"dense\"") || !strcmp(val, "'dense'"))
+        dst->obm_ci_solver = 1;
+      else if (!strcmp(val, "\"davidson\"") || !strcmp(val, "'davidson'"))
+        dst->obm_ci_solver = 2;
+      else
+        return fail(line, "invalid ci_solver", full);
+      continue;
+    }
     const Field *f =
         bsearch(full, fields, COUNT(fields), sizeof(Field), compare_field);
     if (!f)

@@ -212,6 +212,17 @@ static void external(Model *M, Term *T, const double *x, double *y,
   int K = (T->p[0] % 2) == (T->p[1] % 2);
   if (bar)
     return;
+  /* A differentiated MO integral need not be representable by a
+     single AO transformation. Apply its factored form directly. */
+  if (!F->X) {
+    double *a = malloc((size_t)l*l*sizeof(double));
+    if (!a) { y[0]=NAN; return; }
+    for(int i=0;i<l;i++)for(int j=0;j<l;j++)
+      a[i*l+j]=coeff(M,T,i,j,0,NULL,NULL);
+    gem(0,1,364,l,l,p,a,y,1);
+    free(a);
+    return;
+  }
   if (!K) {
     double *b = q, *w = r, *u = r + M->nd;
     if ((size_t)l * t > (size_t)M->nd) {
@@ -290,6 +301,7 @@ void *obm_mr_fast(Plan *P, int n, int c, int m, double *f, double *B,
   M->fast = F;
   F->P = P;
   F->X = X;
+  M->precise_ritz = !X;
   F->G = G;
   F->U = U;
   F->na = na;

@@ -27,6 +27,28 @@ static void exercise(int n, int a, int o, int *f, double *x, double *g,
   double *roots = calloc(2 * ci->nd, sizeof(double)), stat[5], ev[2];
   assert(roots);
   assert(!obm_mr_solve(ci, 64, 200, 1e-11, ev, roots, stat, 0));
+  {
+    double *two = calloc((size_t)m * m, sizeof(double));
+    double *buf = calloc(2 * ci->nd, sizeof(double));
+    assert(two && buf);
+    Model *dense = obm_mr_fast(plan, n, o - 3, t, F, B, R, NULL, NULL, NULL, 0,
+                               NULL, info);
+    assert(dense && dense->nd == ci->nd);
+    assert(!obm_mr_density(dense, roots, dm, two));
+    assert(!obm_mr_apply(dense, roots, buf, NULL, NULL));
+    for (int i = 0; i < ci->nd; i++)
+      assert(fabs(buf[i] - ev[0] * roots[i]) < 1e-9);
+    memset(buf, 0, ci->nd * sizeof(double));
+    buf[0] = 1e-4;
+    for (int k = 0; k < 2; k++) {
+      double res;
+      assert(!obm_mr_cp(ci, k, ev, roots, 1, buf, buf + ci->nd, &res));
+      assert(res < 1e-12);
+    }
+    obm_mr_free(dense);
+    free(two);
+    free(buf);
+  }
   for (int k = 0; k < 3; k++) {
     memset(dm, 0, sizeof(double) * m * (1 + 2 * t));
     assert(!obm_mr_apply(ci, roots + (k > 0) * ci->nd,

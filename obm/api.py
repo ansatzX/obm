@@ -108,3 +108,34 @@ def optimize(
             return status, None
         with np.load(base.with_suffix(".npz")) as d:
             return status, d["x"]
+
+
+def hessian(z, x, method="CASCI", *, model="OBM1", param=None, roots=(0, 1)):
+    """Return ordered analytic nuclear Hessians [root,3*n,3*n] in Ha/bohr²."""
+    from ._hessian import solve
+
+    keys = tuple(roots)
+    if (
+        not keys
+        or any(
+            isinstance(k, (bool, np.bool_))
+            or not isinstance(k, (int, np.integer))
+            or k not in (0, 1)
+            for k in keys
+        )
+        or len(set(keys)) != len(keys)
+    ):
+        raise ValueError("Expected distinct roots from (0, 1)")
+    gx = casci.gx
+    with _lock, parameters(param):
+        z, x = _inputs(z, x, method, model)
+        if gx.lib.gx_pairing():
+            raise NotImplementedError("mokit supports first derivatives only")
+        old = gx.lib.gx_is_tight()
+        gx.tight()
+        gx.lib.gx_guess(0, None)
+        try:
+            return solve(z, x, method == "MRCI", keys)
+        finally:
+            gx.lib.gx_guess(0, None)
+            gx.tight(old)

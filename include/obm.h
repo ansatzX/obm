@@ -112,4 +112,13 @@ int obm_mr_map(int n, int na, int core, int t, const int *f, const double *r,
 int obm_step(int n, int seam, int hist, double gap, double limit,
               const double *grad, const double *coupling, double *B,
               double *last, double *step, double *score);
+/* Second-order response, projected spin basis. Solve the orthogonal
+ * complement of the two lowest roots for NRHS vectors [nrhs,dim].
+ * Input rhs is -dH*c. The other root contribution is restored explicitly.
+ * Return nonzero on loss of definiteness or failure to converge. */
+int obm_mr_cp(obm_model *m,int root,const double *energy,const double *roots,
+ int nrhs,const double *rhs,double *response,double *residual);
+/* Normal-ordered one- and two-body energy multipliers [n,n] and
+ * [n,n,n,n], in the uncompressed MO pair basis, for a single CSF root. */
+int obm_mr_density(obm_model *m, const double *root, double *one, double *two);
 #endif

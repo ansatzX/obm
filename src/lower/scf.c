@@ -674,3 +674,4 @@ done:
     free(n0); free(work);
     return rc;
 }
+int gx_is_tight(void) { return tight; }

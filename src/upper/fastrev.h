@@ -8,6 +8,15 @@ static int ext_pull(Model *M, Term *T, const double *x, const double *y,
   double *p = F->buf, *q = p + M->nd;
   memset(p, 0, dim * l * sizeof(double));
   act(T->op, l, x, p, 0);
+  if (M->pair_density) {
+    double *a = malloc((size_t)l*l*sizeof(double));
+    if (!a) return 1;
+    gem(1,0,l,l,dim,y,p,a,0);
+    for(int i=0;i<l;i++)for(int j=0;j<l;j++)
+      coeff(M,T,i,j,a[i*l+j],NULL,NULL);
+    free(a);
+    return 0;
+  }
   if (!K) {
     double *b = malloc((size_t)(2 * l + dim) * t * sizeof(double));
     if (!b)

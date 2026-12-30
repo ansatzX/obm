@@ -49,6 +49,11 @@ function(obm_configure target)
 endfunction()
 
 file(GLOB lower CONFIGURE_DEPENDS src/lower/*.c)
+# GCC 16.2 -O3 on Zen 4 produced asymmetric mixed Fock derivatives.
+# Keep loop vectorization and limit the SLP workaround to this translation unit.
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 16 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 17)
+  set_property(SOURCE src/lower/mixed.c APPEND PROPERTY COMPILE_OPTIONS -fno-tree-slp-vectorize)
+endif()
 file(GLOB upper CONFIGURE_DEPENDS src/upper/*.c)
 set_source_files_properties(src/upper/obm_sp.c PROPERTIES COMPILE_OPTIONS -ffast-math)
 add_library(gxtb SHARED ${lower})
@@ -101,11 +106,17 @@ if(BUILD_TESTING)
   obm_configure(physical)
   target_link_libraries(physical PRIVATE gxtb)
   set(fastdiff_args formaldehyde_0 ethylene_0 out aziridine)
-  foreach(test regression residual checkfast fastdiff tuning)
+  foreach(test regression residual checkfast fastdiff tuning pairing shells)
     add_test(NAME ${test} COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/${test}.py"
       ${${test}_args})
     set_tests_properties(${test} PROPERTIES ENVIRONMENT "${test_env}"
       WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+  endforeach()
+  foreach(case minimum primitive_zero formaldehyde_0 ethylene_0 aziridine out benzene_pert)
+    add_test(NAME hessian_${case} COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tests/hessian.py" ${case})
+    set_tests_properties(hessian_${case} PROPERTIES ENVIRONMENT "${test_env}"
+      WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" TIMEOUT 3600)
   endforeach()
 endif()
 
@@ -116,7 +127,8 @@ if(NOT OBM_ENABLE_SANITIZERS)
   set_target_properties(obm_sanitize PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endif()
 obm_configure(obm_sanitize)
-target_compile_options(obm_sanitize PRIVATE -O1 -g1 -fsanitize=address,leak,undefined
+# The sanitizer driver uses assert for its input reads and checked calls.
+target_compile_options(obm_sanitize PRIVATE -UNDEBUG -O1 -g1 -fsanitize=address,leak,undefined
   -fno-sanitize-recover=all -fno-omit-frame-pointer)
 target_link_options(obm_sanitize PRIVATE -no-pie -fsanitize=address,leak,undefined)
 add_custom_target(sanitize

@@ -5,7 +5,6 @@ from full import geom0
 
 from obm.model import gx, run
 
-gx.tight()
 
 
 def geometry(name):
@@ -103,6 +102,7 @@ def check(name, rank, cartesian=False):
 
 
 if __name__ == "__main__":
+    gx.tight()
     for name in sys.argv[1:]:
         for rank in [0, 1]:
             check(name, rank)

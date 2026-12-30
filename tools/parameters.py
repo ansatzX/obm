@@ -40,6 +40,11 @@ def generate(source, dest):
         raise ValueError("unsupported parameter metadata")
     fields = {}
     initial = []
+    obm = doc["obm"]
+    index = ('canonical', 'mokit').index(obm.pop("active_selector", "canonical"))
+    initial.append(f".obm_selector = {index},")
+    index = ('auto', 'dense', 'davidson').index(obm.pop("ci_solver", "auto"))
+    initial.append(f".obm_ci_solver = {index},")
     sections = {"meta"}
 
     def add(section, table, key, path, size=0, optional=False):
