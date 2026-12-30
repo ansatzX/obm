@@ -49,9 +49,18 @@ for rank, method in enumerate(["CASCI", "MRCI"]):
     dg = np.max(abs(default.gradient - tuned.gradient))
     print(method, "max changes", de, dg)
     assert de > 1e-5 and dg > 1e-5
-    for change in [{"obm": {"ax": 0.5}}, {"element": {"C": {"obm_s1c_scale": 0.99}}},
+    for change in [{"obm": {"two_body": "full"}}, {"element": {"C": {"obm_s1c_scale": 0.99}}},
                    {"obm": {"gamma_scale": 1.01}}, {"obm": {"etemp": 5000}}]:
         assert np.max(abs(point(change).energy - default.energy)) > 1e-10, change
+    assert (
+        np.max(
+            abs(
+                point({"obm": {"two_body": "full", "ax": 0.5}}).energy
+                - point({"obm": {"two_body": "full"}}).energy
+            )
+        )
+        > 1e-10
+    )
     with parameters(custom):
         assert not lib.obm_param_is_default()
         assert settings(6).one_center == 0.423 * 1.008

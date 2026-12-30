@@ -40,6 +40,7 @@ int gx_param_is_default(void) {
 }
 double gx_param_ax(void) { return gx_current->obm_ax; }
 int gx_srobm(void) { return gx_current->obm_two_body; }
+double gx_sr_omega(void) { return gx_current->exchange_omega; }
 int gx_ci_solver(void) { return gx_current->obm_ci_solver; }
 /* W = weight / r_eff. chain multiplies the MNOK radial derivative. */
 void gx_sr_kernel(int n, const double *r, double *weight, double *chain) {

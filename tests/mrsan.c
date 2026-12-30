@@ -7,14 +7,14 @@
 #include <stdlib.h>
 #define readarr(x, n) assert(fread(x, sizeof(*(x)), n, stdin) == (size_t)(n))
 int main(void) {
-  assert(!obm_param_load("params/obm1.toml") && obm_param_is_default());
+  assert(!obm_param_load("params/obm1.toml") && obm_param_is_default() && gx_srobm());
   assert(!obm_param_load("tests/perturbed.toml") && !obm_param_is_default());
   assert(obm_param_text("[obm]\netemp = nan") && !obm_param_is_default());
-  assert(!obm_param_text("[obm]\ntwo_body = 'srobm'\nci_solver = 'dense'"));
-  assert(gx_srobm() && gx_ci_solver() == 1);
+  assert(!obm_param_text("[obm]\ntwo_body = 'full'\nci_solver = 'dense'"));
+  assert(!gx_srobm() && gx_ci_solver() == 1);
   assert(obm_param_text("[obm]\nci_solver='auto'\nci_solver='davidson'"));
   assert(obm_param_text("[obm]\ntwo_body='unknown'"));
-  assert(gx_srobm() && gx_ci_solver() == 1);
+  assert(!gx_srobm() && gx_ci_solver() == 1);
   {
     double radius[] = {1., 2., 4.}, weight[3], chain[3];
     gx_sr_kernel(3, radius, weight, chain);
@@ -22,7 +22,7 @@ int main(void) {
       assert(chain[i] > 0 && chain[i] < weight[i] && weight[i] < 1);
   }
   obm_param_reset();
-  assert(!gx_srobm() && !gx_ci_solver());
+  assert(gx_srobm() && !gx_ci_solver());
 
   int a, n, o;
   readarr(&a, 1);

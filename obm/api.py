@@ -129,8 +129,6 @@ def hessian(z, x, method="CASCI", *, model="OBM1", param=None, roots=(0, 1)):
     gx = casci.gx
     with _lock, parameters(param):
         z, x = _inputs(z, x, method, model)
-        if gx.lib.gx_srobm():
-            raise NotImplementedError("srobm supports first derivatives only")
         if gx.lib.gx_pairing():
             raise NotImplementedError("mokit supports first derivatives only")
         old = gx.lib.gx_is_tight()

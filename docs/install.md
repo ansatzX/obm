@@ -5,7 +5,7 @@ OBM builds two CPU shared libraries and installs the Python package from the rep
 ## Requirements
 
 - Linux, a C11 compiler with variable-length arrays and 32-bit `int`, a GNU-compatible linker, CMake 3.20 or later, and a build tool such as Make. The build uses GCC-style options and the Python loader expects `.so` files.
-- Python 3.11 or later for the build and tests (standard-library `tomllib`), NumPy for the Python API and mpmath for tests. The examples were checked with CPython 3.12, NumPy 2.6.0, SciPy 1.18.1 and mpmath 1.3.0.
+- Python 3.11 or later for the build and tests (standard-library `tomllib`), NumPy and SciPy for the Python API, and mpmath for tests. The examples were checked with CPython 3.12, NumPy 2.6.0, SciPy 1.18.1 and mpmath 1.3.0.
 - LP64 OpenBLAS with CBLAS and LAPACK. CMake first searches for `openblas`. If unavailable, it looks in the selected Python environment for `scipy.libs/libscipy_openblas-*.so`, maps the symbols to the `scipy_` prefix and records that directory in the build and installation RPATH. Keep this environment in place or rebuild after moving it. An ILP64 library is incompatible.
 
 ## Prepare Python
@@ -16,7 +16,7 @@ python3 -m venv .venv
 python -m pip install numpy scipy mpmath
 ```
 
-SciPy supplies the fallback BLAS in this setup. With a suitable system OpenBLAS, SciPy is optional. The repository has no pip package metadata. Use pip for dependencies and CMake for OBM itself.
+SciPy is used by the Python package and also supplies the fallback OpenBLAS when a system OpenBLAS is unavailable. The repository has no pip package metadata. Use pip for dependencies and CMake for OBM itself.
 
 ## Build and test
 
@@ -26,7 +26,7 @@ cmake --build build -j 2
 ctest --test-dir build --output-on-failure
 ```
 
-The default build produces `build/libgxtb.so` and `build/libobm.so`. With `BUILD_TESTING=ON` (default), it also builds `physical.so` for the five tests `regression`, `residual`, `checkfast`, `fastdiff` and `tuning`. Tests use one BLAS and OpenMP thread. To select an interpreter explicitly, add `-DPython3_EXECUTABLE="$(command -v python)"` at configuration time. Use `-DOBM_NATIVE=OFF` to disable the default `-march=native` when targeting other processors.
+The default build produces `build/libgxtb.so` and `build/libobm.so`. With `BUILD_TESTING=ON` (default), it also builds `physical.so` and registers the 15 CTest targets (`regression`, `residual`, `checkfast`, `fastdiff`, `tuning`, `pairing`, `shells`, `srobm`, and the seven `hessian_*` analytic Hessian checks). Tests use one BLAS and OpenMP thread. To select an interpreter explicitly, add `-DPython3_EXECUTABLE="$(command -v python)"` at configuration time. Use `-DOBM_NATIVE=OFF` to disable the default `-march=native` when targeting other processors.
 
 Use a separate Debug directory for the address, leak and undefined-behavior checks. The test driver performs reads and calls inside C assertions. A Release build with `NDEBUG` can skip those operations.
 

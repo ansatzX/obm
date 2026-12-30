@@ -1,11 +1,17 @@
 """Mixed jets of the metric, normal-ordered Hamiltonian and pair factors."""
 
+import ctypes as ct
 import itertools
 
 import numpy as np
 
-from .parameters import settings
+from . import gxtb as gx
 from ._jet import Jet
+from .mr import ptr
+from .parameters import settings
+
+gx.lib.gx_sr_kernel.restype = None
+gx.lib.gx_sr_omega.restype = ct.c_double
 
 
 def inner(x, y):
@@ -18,16 +24,23 @@ class Fold:
         self.r, self.g, self.s = scf.x, g, s
         self.c = scf.o - 3
         self.sel = slice(None) if rank else slice(self.c, self.c + 6)
-        self.ax = settings().ax
+        self.sr = bool(gx.lib.gx_srobm())
+        self.ax = 1.0 if self.sr else settings().ax
         for k in (self.c, self.c + 6):
             if 0 < k < scf.n and scf.block[k, k - 1]:
                 raise ValueError("Orbital window splits a degenerate block")
         self.atom = np.repeat(np.arange(len(self.r)), np.diff(f))
+        scale = np.ones_like(g)
+        if self.sr:
+            rad = np.ascontiguousarray(1.0 / g)
+            chain = np.empty_like(rad)
+            gx.lib.gx_sr_kernel(len(rad), *ptr(rad, scale, chain))
         self.U = []
         off = 0
-        for i, j in itertools.pairwise(f):
+        for k, (i, j) in enumerate(itertools.pairwise(f)):
             z = int(j - i)
-            self.U.append((slice(i, j), eri[off : off + z**4].reshape((z,) * 4)))
+            v = eri[off : off + z**4].reshape((z,) * 4) * scale[k]
+            self.U.append((slice(i, j), v))
             off += z**4
         self.ii, self.jj = np.where(self.atom[:, None] == self.atom)
         self.diag = np.where(self.ii == self.jj)[0]
@@ -42,15 +55,29 @@ class Fold:
         r = self.r[:, None] - self.r
         da = a[:, None] - a
         db = b[:, None] - b
-        G = (np.sum(r * r, axis=2) + (2 / (self.g[:, None] + self.g)) ** 2) ** (-0.5)
-        np.fill_diagonal(G, 0)
+        dist2 = np.sum(r * r, axis=2) + (2 / (self.g[:, None] + self.g)) ** 2
+        G = dist2 ** (-0.5)
         x = np.sum(da * r, axis=2)
         y = np.sum(db * r, axis=2)
+        ab = np.sum(da * db, axis=2)
+        if not self.sr:
+            np.fill_diagonal(G, 0)
+            return Jet(
+                G,
+                -(G**3) * x,
+                -(G**3) * y,
+                3 * G**5 * (x * y) - G**3 * ab,
+            )
+        u = np.sqrt(dist2)
+        w, c = np.empty_like(G), np.empty_like(G)
+        gx.lib.gx_sr_kernel(G.size, *ptr(u, w, c))
+        curv = 3 * c - 2 * (gx.lib.gx_sr_omega() * u) ** 2 * (w - c)
+        np.fill_diagonal(G, 0)
         return Jet(
-            G,
-            -(G**3) * x,
-            -(G**3) * y,
-            3 * G**5 * (x * y) - G**3 * np.sum(da * db, axis=2),
+            w * G,
+            -(G**3) * c * x,
+            -(G**3) * c * y,
+            curv * (G**5) * (x * y) - (G**3) * c * ab,
         )
 
     def jk(self, D, G, a, b):

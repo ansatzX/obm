@@ -12,13 +12,16 @@ Follow the [installation guide](install.md) before running these examples. Each 
 | Coordinates | Finite `x` of shape `(N, 3)`, in bohr, in the same atom order as `z` |
 | Energies and gaps | Hartree (Ha) |
 | Nuclear gradients, `g` and `h` | Ha/bohr |
+| Nuclear Hessians | Ha/bohr² |
 | Nonadiabatic derivative couplings | Inverse bohr |
 
 Convert Cartesian coordinates in angstroms to bohr by dividing by 0.529177210903. Gradients are energy derivatives. Negate a gradient to obtain a force.
 
-Both levels start with six electrons in six orbitals. The initial window contains the three highest occupied and three lowest virtual reference orbitals. The CASCI pairing step uses an SVD to align the virtual subspace with the occupied projections, retaining the original virtual basis for a rank-deficient pairing. MRCI keeps the reference ordering initially and adds the one-hole, one-particle and one-hole–one-particle sectors to the CAS. During optimization, both paths track the previous active space by overlap, retaining three orbitals on each side of the occupied–virtual boundary.
+By default (`two_body = "srobm"`, `active_selector = "canonical"`, `ci_solver = "auto"`), `OBM1` constructs its range-separated normal-ordered Hamiltonian afresh at every geometry starting from six electrons in six frontier orbitals (the three highest occupied and three lowest virtual reference orbitals). `CASCI` solves the exact spin-pure singlet problem by dense diagonalization, and automatically includes adjacent degenerate frontier partners (`CAS(2k_o, k_o + k_v)` up to eight active orbitals; tolerances `1e-4` Ha for canonical energies and `5e-6` for pair scores). `MRCI` adds the one-hole, one-particle and one-hole–one-particle sectors to a fixed `3+3` active space via matrix-free `Thick-Restart Davidson`, and raises `ValueError` if a degenerate frontier boundary requires shell expansion.
 
-The public calls require an even valence electron count and at least three occupied and three virtual orbitals. The MRCI implementation rejects more than 500 reference orbitals. Neither call exposes charge, multiplicity or active-space size. See the [method description](method.md) for the Hamiltonian and response equations.
+Setting `active_selector = "mokit"` under `[obm]` rotates the occupied and virtual spaces independently at each geometry using a history-free regularized pair-density Gram eigenbasis scored with the active two-body kernel (`"srobm"` or `"full"`). Trajectory overlap tracking across optimization steps is used only when `two_body = "full"` is selected on a canonical six-orbital path without `ci_solver = "davidson"`.
+
+The public calls require an even valence electron count and at least three occupied and three virtual orbitals. The MRCI implementation rejects more than 500 reference orbitals, and `active_selector = "mokit"` rejects pair-density workspaces exceeding 32 million entries (`(o * v)**2 > 32_000_000`). Neither call exposes charge, multiplicity or manual active-space size. See the [method description](method.md) for the Hamiltonian and response equations.
 
 ## Python single point
 
@@ -52,9 +55,9 @@ for level in ("CASCI", "MRCI"):
 | `h` | `(N, 3)` | Off-diagonal Hamiltonian derivative in the branching plane |
 | `nac_etf` | `(N, 3)` | Derivative coupling with uniform translation projected out |
 | `nac_exact` | `(N, 3)` | Lab-frame derivative coupling including orbital transport |
-| `active` | `(6,)` | Zero-based reference orbital indices spanning the active space |
+| `active` | `(M,)` | Zero-based active slots in the selected orbital basis (`M = 6` by default, up to `8` for shell-completed `CASCI`; canonical MO indices in canonical mode) |
 
-The formaldehyde example gives approximately −114.540911 and −114.381676 Ha with CASCI, and −114.560995 and −114.459343 Ha with MRCI. A change in relative electronic phase can reverse the signs of `h` and the couplings. Derivative couplings contain an inverse energy gap. At a crossing, inspect the gap and branching plane instead of interpreting a large coupling as a finite observable.
+With the default range-separated `OBM1` parameters, the formaldehyde example gives approximately −114.513833 and −114.376745 Ha with CASCI, and −114.516076 and −114.380414 Ha with MRCI (or −114.540911 / −114.381676 Ha and −114.560995 / −114.459343 Ha when `param={"obm": {"two_body": "full"}}` is selected). A change in relative electronic phase can reverse the signs of `h` and the couplings. Derivative couplings contain an inverse energy gap. At a crossing, inspect the gap and branching plane instead of interpreting a large coupling as a finite observable.
 
 ## Optimization
 
@@ -89,7 +92,7 @@ if status == "ok" and y is not None:
 
 ### Seam search
 
-This example starts from a distorted ethylene geometry. A fresh single point can select a different active window from the tracked trajectory. Compare the indices and gap before using the final structure.
+This example starts from a distorted ethylene geometry. Under the default range-separated kernel (or with `active_selector = "mokit"`), active-orbital selection is history-free and a fresh single point at the returned coordinates reproduces the trajectory endpoint directly; under `two_body = "full"` with canonical overlap tracking, a fresh single point can select a different active window, so compare `step["ids"]` and `check.active` alongside the gap before using the final structure.
 
 ```python
 import numpy as np
@@ -101,12 +104,12 @@ x = np.array([[0, 0, 0], [1.45, 0.01, 0],
               [1.99, 0.02, 0.93], [1.09, 0.1, -0.93]]) / 0.529177210903
 status, y = obm.optimize(z, x, target="seam", output="ethylene-seam")
 print("seam status", status)
-if status == "ok" and y is not None:
+if y is not None:
     check = obm.single_point(z, y)
     with np.load("ethylene-seam/trajectory.npz") as step:
-        print("tracked gap (Ha)", step["E"][1] - step["E"][0])
+        print("trajectory gap (Ha)", step["E"][1] - step["E"][0])
         print("projected gradient RMS (Ha/bohr)", step["score"][0])
-        print("tracked and fresh indices", step["ids"], check.active)
+        print("trajectory and fresh indices", step["ids"], check.active)
     print("fresh gap (Ha)", check.energy[1] - check.energy[0])
 ```
 
@@ -120,15 +123,45 @@ if status == "ok" and y is not None:
 
 Use a new output directory for each run. Existing names beginning with `trajectory` cause `FileExistsError`. Invalid model names, methods or input dimensions raise `ValueError`.
 
+## Analytic nuclear Hessians
+
+`obm.hessian(z, x, method="CASCI", *, model="OBM1", param=None, roots=(0, 1))` evaluates pure analytic second nuclear derivatives with zero finite differences and returns a `float64` array of shape `(len(roots), 3*N, 3*N)` in `Ha/bohr²`. Row and column indices follow atom order with `x`, `y` and `z` consecutive, and the leading root axis is preserved even when a single root is requested.
+
+```python
+import numpy as np
+import obm
+
+z = [6, 8, 1, 1]
+x = np.array([[0, 0, 0], [1.21, 0, 0],
+              [-0.54, -0.935, 0.03], [-0.54, 0.935, 0.09]]) / 0.529177210903
+both = obm.hessian(z, x)
+excited = obm.hessian(z, x, "MRCI", roots=(1,))
+assert both.shape == (2, 12, 12) and excited.shape == (1, 12, 12)
+print("max symmetry residual", np.max(np.abs(both - both.transpose(0, 2, 1))))
+```
+
+`obm.hessian` supports canonical `3+3` windows (`active_selector = "canonical"`) for both `CASCI` and `MRCI` under both the default range-separated kernel (`two_body = "srobm"`) and the optional full kernel (`two_body = "full"`). Calling `obm.hessian` with `active_selector = "mokit"` or at a geometry where `CASCI` expands a degenerate frontier shell beyond `3+3` raises `NotImplementedError`; use five-point finite differences of analytic gradients in those cases. Evaluate Hessians only on isolated singlet roots with a locally stable orbital window: splitting a degenerate block or sitting on a conical intersection makes the single-root adiabatic second derivative undefined.
+
+Internally, `gx_mixed` in `libgxtb.h` evaluates fixed-density second derivatives via four-component nilpotent hyper-dual `Jet` propagation, sharing a single factored `CP-g-xTB` Jacobian across all `3*N` nuclear perturbations. `CASCI` inverts the projected `CP-CI` equations spectrally across the 175 singlet eigenstates, while `MRCI` solves them matrix-free via `obm_mr_cp` and contracts normal-ordered 1- and 2-RDMs from `obm_mr_density`. If the lower fixed-density expressions in `src/hessian/` are modified, regenerate `src/hessian/fixed.inc` with `python tools/mixed.py` (requiring `pycparser`, a C preprocessor and `clang-format`) and re-run the `hessian_*` CTest targets.
+
 ## Parameter Files and Fine-Tuning
 
-Each call starts with the compiled OBM1 values and applies one file or nested dictionary. Pass `param={}` to select the compiled values alone. With `param=None`, discovery checks `OBM_PARAM_FILE`, each directory in `OBM_PARAM_PATH`, then the installed and source parameters. The first matching file wins. An optimization keeps the same values throughout its trajectory.
+Each call starts with the compiled `OBM1` defaults (`params/obm1.toml`) and applies one TOML file or nested dictionary. Pass `param={}` to select the compiled values alone. With `param=None`, discovery checks `OBM_PARAM_FILE`, each directory in `OBM_PARAM_PATH`, then the installed and source parameters. The first matching file wins. An optimization keeps the same values throughout its trajectory.
 
-Save this partial override as `trial.toml`. It changes the exchange fraction and carbon hardness.
+| `[obm]` Key | Default | Allowed Values & Effect |
+|---|---|---|
+| `two_body` | `"srobm"` | `"srobm"` uses the shared range-separated two-body kernel reading `frscale`, `lrscale` and `omega` from `[exchange]` with zero one-body counterterm; `"full"` selects the historical unattenuated full kernel with `ax` subtraction |
+| `active_selector` | `"canonical"` | `"canonical"` selects energy-ordered frontier orbitals; `"mokit"` selects history-free regularized bonding–antibonding pair-density orbitals |
+| `ci_solver` | `"auto"` | `"auto"` runs dense singlet `CASCI` and matrix-free `Davidson` `MRCI`; `"dense"` is `CASCI`-only; `"davidson"` forces iterative singlet `Davidson` |
+| `ax` | `0.55` | One-body subtraction exchange weight used only when `two_body = "full"` (ignored under `"srobm"`) |
+| `etemp`, `etemp_retry` | `4000.0`, `8000.0` | Electronic Mermin temperature and narrow-gap homotopy warm-start retry temperature in kelvin |
+| `s1c_scale`, `gamma_scale` | `1.0`, `1.0` | Global multipliers for one-center four-index tensors and two-center `MNOK` hardnesses |
+
+Save this partial override as `trial.toml`. It enables history-free `mokit` pair-density orbital selection and adjusts the carbon hardness.
 
 ```toml
 [obm]
-ax = 0.50
+active_selector = "mokit"
 
 [element.C]
 gam = 0.425
@@ -142,7 +175,7 @@ import obm
 z = [6, 8, 1, 1]
 x = np.array([[0, 0, 0], [1.21, 0, 0],
               [-0.54, -0.935, 0.03], [-0.54, 0.935, 0.09]]) / 0.529177210903
-trial = {"obm": {"ax": 0.50}, "element": {"C": {"gam": 0.425}}}
+trial = {"obm": {"active_selector": "mokit"}, "element": {"C": {"gam": 0.425}}}
 a = obm.single_point(z, x, param=Path("trial.toml"))
 b = obm.single_point(z, x, param=trial)
 np.testing.assert_array_equal(a.energy, b.energy)
@@ -151,17 +184,19 @@ status, y = obm.optimize(z, x, method="MRCI", param=trial, maxiter=1)
 print(status)  # One trial step only.
 ```
 
-Use the shipped file as the field reference. The native reader accepts section headers, decimal numeric assignments, single-line arrays, comments and the exact model metadata. For example, `[element.O.shells.2p]` selects the second shell in oxygen. Keep array lengths and basis topology (`ns`, `na`, `al`, `l`, `ng`) fixed. The closed-shell solver preserves `en`, `wll_scale` and `spin_w0` as read-only reference data. Use `pauling_en` for EEQ. Unknown names, duplicate assignments, invalid dimensions and nonfinite values raise `ValueError`.
+To run historical full-kernel comparisons or tune `ax`, explicitly include `two_body = "full"` alongside `ax` under `[obm]` (for example, `param={"obm": {"two_body": "full", "ax": 0.50}}`).
+
+Use the shipped `params/obm1.toml` as the complete field reference. The native reader accepts section headers, quoted option strings (`"srobm"`, `"full"`, `"canonical"`, `"mokit"`, `"auto"`, `"dense"`, `"davidson"`), decimal numeric assignments, single-line arrays, comments and the exact model metadata. For example, `[element.O.shells.2p]` selects the second shell in oxygen. Keep array lengths and basis topology (`ns`, `na`, `al`, `l`, `ng`) fixed. The closed-shell solver preserves `en`, `wll_scale` and `spin_w0` as read-only reference data. Use `pauling_en` for EEQ. Unknown names, duplicate assignments, invalid dimensions and nonfinite values raise `ValueError`.
 
 Temperatures `etemp` and `etemp_retry` are in kelvin. The retry temperature generates an initial density only. The upper model uses `obm_gam` when supplied for an element, otherwise its `gam`. Multiply this hardness by `gamma_scale` for two-center MNOK and by `s1c_scale` for the one-center tensor. An element's `obm_s1c_scale` replaces the global one-center scale. The lower reference always uses `gam`.
 
-For C11, call `obm_param_load("trial.toml")` before building the basis, or pass `NULL` for discovery. `obm_param_text` accepts the same subset in memory. A failed load returns nonzero, preserves the previous thread-local settings and reports details through `obm_param_error()`. Load once per calling thread and keep parameters unchanged from the forward calculation through response. `obm_param_reset()` restores embedded defaults. The example below reads `ax`, both temperatures and both hardnesses through `obm_param_get`. Existing low-level functions still take explicit arguments.
+For C11, call `obm_param_load("trial.toml")` before building the basis, or pass `NULL` for discovery. `obm_param_text` accepts the same subset in memory. A failed load returns nonzero, preserves the previous thread-local settings and reports details through `obm_param_error()`. Load once per calling thread and keep parameters unchanged from the forward calculation through response. `obm_param_reset()` restores embedded defaults. The example below reads `ax`, both temperatures and both hardnesses through `obm_param_get`. Existing low-level C11 functions (`obm_forward`, `obm_adjoint`) evaluate the fixed `3+3` full-kernel contraction (`two_body = "full"`) directly with explicit `ax = p[0]`, whereas the Python entry points additionally orchestrate the default range-separated kernel (`gx_sr_kernel`), `mokit` pair-density selection, expanded-shell dense `CASCI`, and `obm.hessian`.
 
 ## C11 single point
 
-Save the following as `consumer/point.c`. This fixed-size OBM1/CASCI example uses the same formaldehyde geometry as the Python single point. The installed headers expose separate reference, CI and response routines. The example uses six occupied reference orbitals, ten basis functions and atomic orbital offsets specific to this molecule. Changing the atomic numbers requires recomputing the dimensions and occupations.
+Save the following as `consumer/point.c`. This fixed-size full-kernel `3+3` C11 example uses the same formaldehyde geometry as the Python single point. The installed headers expose separate reference, CI and response routines. The example uses six occupied reference orbitals, ten basis functions and atomic orbital offsets specific to this molecule. Changing the atomic numbers requires recomputing the dimensions and occupations.
 
-The buffers are contiguous and row-major. The program constructs the one-center tensors, evaluates the two roots, propagates their adjoints and contracts the transition density into the reference orbital basis. It checks for separated orbital energies before passing a null spectral-block pointer. For degenerate orbitals use the Python implementation, which constructs the extra response blocks.
+The buffers are contiguous and row-major. The program constructs the one-center tensors, evaluates the two roots, propagates their adjoints and contracts the transition density into the reference orbital basis. It checks for separated orbital energies before passing a null spectral-block pointer. For degenerate orbitals, range-separated default `OBM1`, or `mokit` selection, use the Python implementation.
 
 ```c
 #include <libgxtb.h>
