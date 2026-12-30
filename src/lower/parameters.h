@@ -14,7 +14,7 @@ typedef struct {
   double rcov_basis_cn[103];
   double onecx[103][10];
   double spin_w0[103][10];
-  int obm_selector, obm_ci_solver;
+  int obm_selector, obm_ci_solver, obm_two_body;
   double obm_ax;
   double obm_etemp;
   double obm_etemp_retry;

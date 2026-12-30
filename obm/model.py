@@ -45,7 +45,7 @@ def run(
     from . import _dense
 
     solver = gx.lib.gx_ci_solver()
-    paired = gx.lib.gx_pairing()
+    paired = gx.lib.gx_pairing() or gx.lib.gx_srobm()
     if not gx.lib.gx_pairing():
         paired = paired or canonical(a["eps"], c + 3, rank) != (3, 3)
     size = 6

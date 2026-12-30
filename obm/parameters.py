@@ -57,6 +57,10 @@ def _lines(data, section=""):
             if not isinstance(value, str) or value not in ("auto", "dense", "davidson"):
                 raise ValueError("Invalid ci_solver")
             text = f'"{value}"'
+        elif path == "obm.two_body":
+            if not isinstance(value, str) or value not in ("full", "srobm"):
+                raise ValueError("Invalid two_body")
+            text = f'"{value}"'
         elif isinstance(value, (tuple, list)):
             text = "[" + ", ".join(map(_number, value)) + "]"
         else:

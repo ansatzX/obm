@@ -83,6 +83,7 @@ class Pairing:
         self.o = o
         self.rank = rank
         self.paired = bool(gxtb.lib.gx_pairing())
+        self.sr = bool(gxtb.lib.gx_srobm())
         self.atom = a = np.repeat(np.arange(len(r)), np.diff(f))
         same = self.same = a[:, None] == a
         self.ii, self.jj = np.where(same)
@@ -98,6 +99,16 @@ class Pairing:
         self.G = G = distance**-0.5
         self.radial = G**3
         np.fill_diagonal(self.radial, 0)
+        if self.sr:
+            weight, chain = np.empty_like(G), np.empty_like(G)
+            kernel = gxtb.lib.gx_sr_kernel
+            kernel.restype = None
+            radius = np.sqrt(distance)
+            kernel(G.size, *ptr(radius, weight, chain))
+            G *= weight
+            self.radial *= chain
+            self.local = [(s, v * weight[i, i]) for i, (s, v) in enumerate(self.local)]
+            p[7] = np.concatenate([v.ravel() for _, v in self.local])
         np.fill_diagonal(G, 0)
         self.g = G[a[:, None], a]
         A, self.da = root(S * same)
@@ -121,6 +132,10 @@ class Pairing:
         ax = settings().ax
         self.ab = (-0.5 * (1 + ax), 0.5 * ax)
         self.de = (0.5 * ax, 0.25 - 0.5 * ax)
+        if self.sr:
+            # No extra one-body correction. The scalar shift uses -L/2.
+            self.ab = (-1.0, 0.5)
+            self.de = (0.5, -0.25)
         L = self.jk(D, *self.ab)
         offset = self.jk(D, *self.de)
         self.L = L

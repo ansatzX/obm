@@ -4,6 +4,8 @@
 #include <stdint.h>
 int gx_pairing(void);
 int gx_ci_solver(void);
+int gx_srobm(void);
+void gx_sr_kernel(int n, const double *r, double *weight, double *chain);
 // dims = [nsh,nao,nprim_tot]. Integers and offsets zero-based.
 int gx_size(int32_t n, const int32_t *z, int32_t *dims);
 // Bohr, Hartree, K. Closed shell. All outputs optional, row-major.

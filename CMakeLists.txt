@@ -106,7 +106,7 @@ if(BUILD_TESTING)
   obm_configure(physical)
   target_link_libraries(physical PRIVATE gxtb)
   set(fastdiff_args formaldehyde_0 ethylene_0 out aziridine)
-  foreach(test regression residual checkfast fastdiff tuning pairing shells)
+  foreach(test regression residual checkfast fastdiff tuning pairing shells srobm)
     add_test(NAME ${test} COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/${test}.py"
       ${${test}_args})
     set_tests_properties(${test} PROPERTIES ENVIRONMENT "${test_env}"

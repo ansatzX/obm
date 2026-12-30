@@ -10,7 +10,7 @@ from .basis import P, arr, atomic, ints
 
 
 def solve(z, x, target=(), threshold=1e-5, previous=None):
-    if gx.lib.gx_pairing() or gx.lib.gx_ci_solver() == 2:
+    if gx.lib.gx_pairing() or gx.lib.gx_srobm() or gx.lib.gx_ci_solver() == 2:
         if len(target):
             raise ValueError("this solver does not accept a target window")
         from .model import run

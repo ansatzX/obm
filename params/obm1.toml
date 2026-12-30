@@ -9,6 +9,7 @@ format = 1
 [obm]
 active_selector = "canonical"
 ci_solver = "auto"
+two_body = "full"
 ax = 0.55
 etemp = 4000.0
 etemp_retry = 8000.0

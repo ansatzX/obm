@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "response.h"
 #include <ctype.h>
+#include <math.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <locale.h>
@@ -38,7 +39,18 @@ int gx_param_is_default(void) {
   return !memcmp(&defaults, gx_current, sizeof defaults);
 }
 double gx_param_ax(void) { return gx_current->obm_ax; }
+int gx_srobm(void) { return gx_current->obm_two_body; }
 int gx_ci_solver(void) { return gx_current->obm_ci_solver; }
+/* W = weight / r_eff. chain multiplies the MNOK radial derivative. */
+void gx_sr_kernel(int n, const double *r, double *weight, double *chain) {
+  const double omega = gx_current->exchange_omega;
+  const double beta = gx_current->exchange_lrscale;
+  for (int i = 0; i < n; ++i) {
+    double x = omega * r[i];
+    weight[i] = gx_current->exchange_frscale + beta * erf(x);
+    chain[i] = weight[i] - 2 * beta * x * exp(-x*x) / sqrt(acos(-1.0));
+  }
+}
 int gx_pairing(void) { return gx_current->obm_selector; }
 int gx_param_get(int z, double *out) {
   if (!out || z < 1 || z > 103)
@@ -140,7 +152,7 @@ static int assign(Parameters *dst, const Field *f, char *s, locale_t locale) {
   return *s ? -1 : 0;
 }
 static int parse(Parameters *dst, char *buf, locale_t locale) {
-  int selector_seen = 0, solver_seen = 0;
+  int selector_seen = 0, solver_seen = 0, kernel_seen = 0;
   unsigned char seen[COUNT(fields)] = {0}, groups[COUNT(sections)] = {0},
                 meta[3] = {0};
   int line = 0;
@@ -215,6 +227,17 @@ static int parse(Parameters *dst, char *buf, locale_t locale) {
         dst->obm_ci_solver = 2;
       else
         return fail(line, "invalid ci_solver", full);
+      continue;
+    }
+    if (!strcmp(full, "obm.two_body")) {
+      if (kernel_seen++)
+        return fail(line, "duplicate key", full);
+      if (!strcmp(val, "\"full\"") || !strcmp(val, "'full'"))
+        dst->obm_two_body = 0;
+      else if (!strcmp(val, "\"srobm\"") || !strcmp(val, "'srobm'"))
+        dst->obm_two_body = 1;
+      else
+        return fail(line, "invalid two_body", full);
       continue;
     }
     const Field *f =

@@ -45,6 +45,8 @@ def generate(source, dest):
     initial.append(f".obm_selector = {index},")
     index = ('auto', 'dense', 'davidson').index(obm.pop("ci_solver", "auto"))
     initial.append(f".obm_ci_solver = {index},")
+    index = ('full', 'srobm').index(obm.pop("two_body", "full"))
+    initial.append(f".obm_two_body = {index},")
     sections = {"meta"}
 
     def add(section, table, key, path, size=0, optional=False):
