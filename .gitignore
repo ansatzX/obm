@@ -1,0 +1,12 @@
+/build/
+*.so
+*.o
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.npz
+*.log
+.venv/
+.ruff_cache/
+.pytest_cache/
+evidence/

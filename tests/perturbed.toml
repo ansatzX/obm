@@ -1,0 +1,64 @@
+[obm]
+ax = 0.53
+etemp = 4300.0
+etemp_retry = 8300
+s1c_scale = 1.012
+gamma_scale = 0.993
+[hamiltonian.xtb]
+aniso_exp = 1.49
+aniso_en = 1.02
+cn_exp = 2.07
+basis_cn_exp = 3.71
+[hamiltonian.xtb.shell]
+kss = 0.717
+kpp = 0.797
+[charge.eeqbc]
+kcn = 2.02
+kcnrad = 0.31
+kbc = 0.76
+norm_exp = 0.74
+en_norm = 3.99
+[electrostatics]
+split_slope = 0.026
+hubbard_exp = 0.297
+k3_texp = 1.31
+ksh3 = [1.01, 1.16, 1.3, 1.45]
+[aes]
+aes_kdmp = [0.342, 0.17, 0.075, -0.021]
+aes_kexp = [0.52, 1.01, 0.99, 1.0]
+[exchange]
+omega = 0.204
+frscale = 0.152
+frscale_onsite = 0.151
+lrscale = 0.849
+gexp = 1.012
+ondiag = 1.381
+hubbard_exp = -0.295
+hubbard_exp_r0 = 0.0186
+offdiag = [0.051, 2.49, 2.5, 2.5]
+kq = [1.11, 0.56, 0.275, 0.1375]
+[repulsion]
+kexp = 1.502
+kexp_short = 2.01
+k2 = 0.0085
+alpha_short = 0.732
+[dispersion.d4]
+s6 = 1.02
+s9 = 1.84
+a1 = 0.651
+a2 = 8.55
+cn_exp = 7.45
+steepness = 0.54
+[element.C]
+gam = 0.423
+eeqbc_chi = 1.405
+obm_s1c_scale = 1.008
+[element.C.shells."1s"]
+level = -0.297
+exp = [2.21, 1.917958949, 0.4971530368, 0.1921824673, 0.1505311832, 0.0781886773]
+[element.O]
+obm_gam = 0.535
+pauling_en = 3.45
+[element.O.shells.2p]
+level = -0.457
+kcn = 0.0467
